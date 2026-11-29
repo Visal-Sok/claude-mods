@@ -2,11 +2,12 @@
 
 import type { AgentRun } from '../types'
 import { FONT } from './constants'
+import { badgesSvg, plannedBadges, runBadges } from './badges'
 import { CRAB_CSS, CRAB_SCALE, costumeOf, crab } from './crabs'
 import type { Planned, TierSum, Totals } from './flow'
 import { reviewCounts } from './flow'
 import { S, fitText, fmtTime, fmtTokens, textWidth, xml } from './text'
-import { colorOf, ctxOf, elapsed, knownTier, progressOf, runModel, tierModel, tierOf } from './tiers'
+import { colorOf, ctxOf, elapsed, knownTier, progressOf, tierOf } from './tiers'
 
 export const AGENT_H = 66
 export const PLANNED_H = 46
@@ -48,8 +49,6 @@ const statusMark = (x: number, y: number, status: string, color: string): string
   return `<circle cx="${x}" cy="${y}" r="5" fill="none" stroke="#9a9a96" stroke-width="1.4"/><path d="M${x} ${y - 2.5}v2.8l1.8 1.2" fill="none" stroke="#9a9a96" stroke-width="1.4" stroke-linecap="round"/>`
 }
 
-const REVIEW_COLOR = { accepted: '#3B9C5F', returned: '#D0453F' } as const
-
 // "1 ✓  1 ↩" for the header tile, "—" before any review.
 const reviewTile = (list: AgentRun[]): string => {
   const { accepted, returned } = reviewCounts(list)
@@ -79,21 +78,13 @@ export const tierText = (t: TierSum): string => `${t.tier} ×${t.runs} · ${fmtT
 export const tiersSvg = (W: number, sums: TierSum[]): string => {
   let x = 0
   const parts = sums.map(t => {
-    const rest = ` ×${t.runs} · ${fmtTokens(t.tokens)} · ${fmtTime(t.time)}`
-    const at = x
-    x += textWidth(t.tier + rest, 11) + 18
-    return `<text x="${at}" y="15" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums"><tspan fill="${colorOf(t.tier)}" font-weight="600">${xml(t.tier)}</tspan><tspan class="s">${xml(rest)}</tspan></text>`
+    const rest = `×${t.runs} · ${fmtTokens(t.tokens)} · ${fmtTime(t.time)}`
+    const pill = badgesSvg(x, 15, [{ text: t.tier, kind: 'tier', color: colorOf(t.tier) }])
+    const at = x + pill.width + 5
+    x = at + textWidth(rest, 11) + 16
+    return `${pill.svg}<text class="s" x="${at}" y="15" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(rest)}</text>`
   })
   return svg(W, TIERS_H, parts.join(''))
-}
-
-// Model, round, error and review, joined for a run's second line.
-export const runMeta = (a: AgentRun): string[] => {
-  const meta = [runModel(a)]
-  if (a.round > 1) meta.push(`${S.round} ${a.round}`)
-  if (a.status === 'failed') meta.push(S.failed)
-  if (a.review) meta.push(S[a.review])
-  return meta
 }
 
 export const agentSvg = (W: number, a: AgentRun, at: number): string => {
@@ -101,9 +92,6 @@ export const agentSvg = (W: number, a: AgentRun, at: number): string => {
   const color = colorOf(tier)
   const ctx = ctxOf(a)
   const textW = W - 42 - 22
-  const meta = runMeta(a)
-  const metaText = meta.filter(m => !a.review || m !== S[a.review]).join('  ·  ')
-  const review = a.review ? `<tspan class="s">  ·  </tspan><tspan fill="${REVIEW_COLOR[a.review]}" font-weight="600">${S[a.review]}</tspan>` : ''
   const progress = progressOf(a)
   const stats = `${S.ctx} ${ctx}% · ${fmtTokens(a.contextTokens)}  ${fmtTime(elapsed(a, at))}`
   const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' · ' + a.stepNote : ''}` : ''
@@ -115,21 +103,13 @@ export const agentSvg = (W: number, a: AgentRun, at: number): string => {
     AGENT_H,
     `${crab(0, 14, costumeOf(a.type), false, a.status === 'running', CRAB_SCALE)}
 <text class="t" x="42" y="18" font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(a.description || a.type, 13, textW))}</text>
-<text x="42" y="34" font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tier === 'other' ? a.type : tier)}</tspan><tspan class="s">  ${xml(metaText)}</tspan>${review}</text>
+${badgesSvg(42, 35, runBadges(a)).svg}
 ${steps && stepsW > 30 ? `<text class="t" x="42" y="49" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${xml(fitText(steps, 11, stepsW))}</text>` : ''}
 <text class="s" x="${42 + textW}" y="49" text-anchor="end" font-family="${FONT}" font-size="11" font-variant-numeric="tabular-nums">${stats}</text>
 <rect class="k" x="42" y="55" width="${textW}" height="4" rx="2"/><rect${progress === null ? ' class="m"' : ''} x="42" y="55" width="${fillW}" height="4" rx="2"${progress === null ? '' : ` fill="${color}"`}/>
 ${statusMark(W - 8, 16, a.status, color)}
 <line class="ln" x1="0" y1="65.5" x2="${W}" y2="65.5"/>`,
   )
-}
-
-// "Opus · low · after 1, 2" for a planned row.
-export const plannedMeta = (p: Planned): string => {
-  const tier = knownTier(p.tier)
-  const meta = [tierModel(tier, p.effort)]
-  if (p.after.length) meta.push(`${S.after} ${p.after.join(', ')}`)
-  return meta.filter(Boolean).join(' · ')
 }
 
 export const plannedSvg = (W: number, p: Planned): string => {
@@ -141,7 +121,7 @@ export const plannedSvg = (W: number, p: Planned): string => {
     PLANNED_H,
     `${crab(0, 6, tier, true, false, CRAB_SCALE)}
 <text class="s" x="42" y="18" font-family="${FONT}" font-size="13" font-weight="600">${xml(fitText(`${p.n}. ${p.title}`, 13, textW))}</text>
-<text x="42" y="34" font-family="${FONT}" font-size="11"><tspan fill="${color}">${xml(tier)}</tspan><tspan class="m">  ${xml(plannedMeta(p))}</tspan></text>
+${badgesSvg(42, 35, plannedBadges(p)).svg}
 ${statusMark(W - 8, 16, 'planned', color)}
 <line class="ln" x1="0" y1="45.5" x2="${W}" y2="45.5"/>`,
   )

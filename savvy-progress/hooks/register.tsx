@@ -2,6 +2,8 @@ import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { AgentRun, Flow, Panel } from '../types'
+import type { Badge } from './badges'
+import { BADGE_INK, PLAIN_BG, PLAIN_FG, badgeFill, plannedBadges, runBadges } from './badges'
 import { H, rowSvg } from './band'
 import { ACCENT, DONE, EFFORTS, OUTCOMES, PANE, PHASES, STEP_BRIEF, STEP_TOOL, TIERS, TOOL } from './constants'
 import { CLAY } from './crabs'
@@ -34,9 +36,7 @@ import {
   gridTiles,
   headerHeight,
   headerSvg,
-  plannedMeta,
   plannedSvg,
-  runMeta,
   tierText,
   tiersSvg,
 } from './panel'
@@ -54,7 +54,6 @@ const panel = atom({ plugin: 'savvy-progress', key: 'panel' } as const, {
 const now = atom({ plugin: 'savvy-progress', key: 'now' } as const, 0)
 
 const STATUS_GLYPH: Record<string, string> = { running: '●', done: '✓', failed: '✗', planned: '◷' }
-const REVIEW_TERM_COLOR = { accepted: 'green', returned: 'red' } as const
 
 // Opens the agents pane, or closes it when it is up; true when it ends up open.
 async function togglePane($: EngineInterface): Promise<boolean> {
@@ -177,6 +176,18 @@ export const register: Register = (on, options) => {
     }
     const isOpen = await togglePane($)
     return { text: isOpen ? S.opened : S.closed }
+  })
+
+  // Moving on: the person's first prompt after a closed flow takes its band down and
+  // clears the finished runs; running agents stay. An open flow, and anything not typed
+  // by the person (a worker's hand-back, a notification), leave it alone.
+  on('prompt.submit', async ($, e, next) => {
+    const isPerson = e.origin.kind === 'composer' || e.origin.kind === 'bridge'
+    if (isPerson && !e.isMeta && (await read($, flow))?.isFinished) {
+      await update($, flow, () => null)
+      await update($, agents, list => list.filter(a => a.status === 'running'))
+    }
+    return next(e)
   })
 
   on('tool.call', { tool: TOOL }, async ($, e) => {
@@ -415,12 +426,23 @@ export const register: Register = (on, options) => {
     // Terminal: the same content in text rows.
     const cols = Math.max(24, e.props.bodyColumns || 40)
     const barW = Math.max(6, Math.min(20, cols - 34))
+    // Each badge a padded run on its fill, one space between them.
+    const badgeRuns = (badges: Badge[]) =>
+      badges.map((b, i) => {
+        const fill = badgeFill(b)
+        return (
+          <Text key={`${i}-${b.text}`}>
+            {i ? ' ' : ''}
+            <Text backgroundColor={fill ?? PLAIN_BG} color={fill ? BADGE_INK : PLAIN_FG} bold={Boolean(fill)}>
+              {` ${b.text} `}
+            </Text>
+          </Text>
+        )
+      })
     const row = (a: AgentRun) => {
-      const tier = tierOf(a.type)
-      const color = colorOf(tier)
+      const color = colorOf(tierOf(a.type))
       const ctx = ctxOf(a)
       const progress = progressOf(a)
-      const meta = runMeta(a).filter(m => !a.review || m !== S[a.review])
       const steps = a.stepTotal ? `${a.stepDone ?? 0}/${a.stepTotal}${a.stepNote ? ' ' + a.stepNote : ''} · ` : ''
       return (
         <Box key={a.id} flexDirection="column" marginBottom={1}>
@@ -431,11 +453,9 @@ export const register: Register = (on, options) => {
             </Text>
             <Text color={a.status === 'failed' ? 'red' : a.status === 'done' ? 'green' : color}>{STATUS_GLYPH[a.status]}</Text>
           </Box>
-          <Text dimColor wrap="truncate-end">
+          <Text wrap="truncate-end">
             {'  '}
-            {tier === 'other' ? a.type : tier} · {meta.join(' · ')}
-            {a.review ? ' · ' : ''}
-            {a.review ? <Text color={REVIEW_TERM_COLOR[a.review]}>{S[a.review]}</Text> : ''}
+            {badgeRuns(runBadges(a))}
           </Text>
           <Text wrap="truncate-end">
             {'  '}
@@ -462,9 +482,10 @@ export const register: Register = (on, options) => {
         {tiers.length > 0 && (
           <Text wrap="truncate-end">
             {tiers.map((ts, i) => (
-              <Text key={ts.tier} color={colorOf(ts.tier)}>
+              <Text key={ts.tier}>
                 {i ? '   ' : ''}
-                {tierText(ts)}
+                {badgeRuns([{ text: ts.tier, kind: 'tier', color: colorOf(ts.tier) }])}
+                <Text dimColor> {tierText(ts).slice(ts.tier.length + 1)}</Text>
               </Text>
             ))}
           </Text>
@@ -497,9 +518,9 @@ export const register: Register = (on, options) => {
                   <Text dimColor wrap="truncate-end">
                     <Text color={colorOf(tier)}>▢</Text> {pl.n}. {pl.title} ◷
                   </Text>
-                  <Text dimColor wrap="truncate-end">
+                  <Text wrap="truncate-end">
                     {'  '}
-                    {tier} · {plannedMeta(pl)}
+                    {badgeRuns(plannedBadges(pl))}
                   </Text>
                 </Box>
               )

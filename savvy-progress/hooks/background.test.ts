@@ -6,7 +6,7 @@ import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 const PROGRESS = 'mcp__savvy-progress__progress'
-const band = { hasSurvey: false, isWorking: false, maxRows: 4, bodyColumns: 100, scroll: { offset: 0, bodyRows: 4 }, view: {} }
+const band = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns: 100, scroll: { offset: 0, bodyRows: 4 }, view: {} }
 
 async function session($: Engine, on: On, plan: Record<string, unknown>) {
   mock.clock(on, { now: Date.parse('2026-10-20T05:00:00Z') })

@@ -18,6 +18,7 @@ const TASKS = [
 async function session($: Engine, on: On) {
   mock.clock(on, { now: Date.parse('2026-11-29T10:00:00Z') })
   on('ui.open', () => ({ value: { isPlaced: true as const } }))
+  on('prompt.submit', (_$, e) => ({ text: e.text }))
   let n = 0
   on('agent.spawn', (_$, e) => ({ model: e.subagentType.includes('analyse') ? 'claude-haiku-5-5' : 'claude-opus-5-5', agentId: `a${++n}` }))
   on('turn.complete', (_$, e) => ({ text: e.answer }))
@@ -80,7 +81,7 @@ test('review: a returned run and the accepted retry are marked, and done counts 
   })
 
   const text = await paneText($)
-  expect(text).toMatch(/round 2 · accepted/)
+  expect(text).toMatch(/ round 2 \s+ accepted /)
   expect(text).toMatch(/returned/)
   expect(text).toMatch(/1 accepted · 1 returned/)
 })
@@ -104,17 +105,17 @@ test('effort: planned rows show the effort the plan chose, else the tier default
   await session($, on)
   const text = await paneText($)
   expect(text).toMatch(/1\. Write the parser/)
-  expect(text).toMatch(/work · Opus · medium/)
-  expect(text).toMatch(/analyse · Haiku · high/)
-  expect(text).toMatch(/lightwork · Opus · low/)
-  expect(text).toMatch(/work · Opus · low/)
+  expect(text).toMatch(/ work \s+ Opus \s+ medium /)
+  expect(text).toMatch(/ analyse \s+ Haiku \s+ high /)
+  expect(text).toMatch(/ lightwork \s+ Opus \s+ low /)
+  expect(text).toMatch(/ work \s+ Opus \s+ low /)
 })
 
 test('effort: an effort outside the known levels falls back to the tier default', async ($, on) => {
   await session($, on)
   await $.tool.call({ tool: PROGRESS, tasks: [{ title: 'Odd', tier: 'work', effort: '__proto__' }] } as never)
   const text = await paneText($)
-  expect(text).toMatch(/work · Opus · medium/)
+  expect(text).toMatch(/ work \s+ Opus \s+ medium /)
   expect(text).not.toMatch(/__proto__/)
 })
 
@@ -128,10 +129,10 @@ test('tiers: the pane sums runs, tokens and time per tier', async ($, on) => {
   await finish($, 'a3', 500)
 
   const text = await paneText($)
-  expect(text).toMatch(/work ×2 · 5k/)
-  expect(text).toMatch(/analyse ×1 · 500/)
+  expect(text).toMatch(/ work \s+×2 · 5k/)
+  expect(text).toMatch(/ analyse \s+×1 · 500/)
   expect(text).not.toMatch(/lightwork ×/)
-  expect(await desktopPane($)).toMatch(/work ×2 · 5k/)
+  expect(await desktopPane($)).toMatch(/>work<\/text>.*?×2 · 5k/s)
 })
 
 test('cost: no price or dollar figure is drawn on either surface', async ($, on) => {
@@ -146,8 +147,8 @@ test('deep: a planned deep task shows Opus at high, or the effort the plan chose
   await session($, on)
   await $.tool.call({ tool: PROGRESS, tasks: [{ title: 'Scout the auth module', tier: 'deep' }, { title: 'Map the queue', tier: 'savvy-deep', effort: 'medium' }] } as never)
   const text = await paneText($)
-  expect(text).toMatch(/deep · Opus · high/)
-  expect(text).toMatch(/deep · Opus · medium/)
+  expect(text).toMatch(/ deep \s+ Opus \s+ high /)
+  expect(text).toMatch(/ deep \s+ Opus \s+ medium /)
 })
 
 test('deep: a savvy-deep run is its own tier in the per-tier strip', async ($, on) => {
@@ -156,6 +157,57 @@ test('deep: a savvy-deep run is its own tier in the per-tier strip', async ($, o
   await spawn($, 'Scout the auth module', 'deep')
   await finish($, 'a1', 2000)
   const text = await paneText($)
-  expect(text).toMatch(/deep ×1 · 2k/)
+  expect(text).toMatch(/ deep \s+×1 · 2k/)
   expect(text).not.toMatch(/other ×/)
+})
+
+// Moving on: the first prompt after a closed flow clears its band and finished runs.
+const band = { hasSurvey: false, isCollapsed: false, isWorking: false, maxRows: 4, bodyColumns: 100, scroll: { offset: 0, bodyRows: 4 }, view: {} }
+
+const typed = (text: string) => ({ text, wait: false, origin: { kind: 'composer' as const } })
+
+async function bandText($: Engine): Promise<string> {
+  const ui = await $.ui.mount({ plugin: PLUGIN, surface: 'terminal', component: 'AbovePrompt', props: band })
+  const texts = (await ui.findAll({ type: 'Text' })).map(el => String(el.text ?? ''))
+  await ui.unmount()
+  return texts.join('\n')
+}
+
+test('handover: the next prompt after a closed flow clears the band and finished runs, running ones stay', async ($, on) => {
+  await session($, on)
+  await spawn($, 'Write the parser', 'work')
+  await finish($, 'a1')
+  await spawn($, 'Bump the version', 'lightwork')
+  await $.tool.call({ tool: PROGRESS, finished: true } as never)
+  expect(await bandText($)).toMatch(/Ship it/)
+
+  await $.prompt.submit(typed('now something else'))
+
+  expect(await bandText($)).not.toMatch(/Ship it/)
+  const text = await paneText($)
+  expect(text).not.toMatch(/Write the parser/)
+  expect(text).toMatch(/Bump the version/)
+})
+
+test('handover: a prompt during an open flow leaves it alone', async ($, on) => {
+  await session($, on)
+  await spawn($, 'Write the parser', 'work')
+  await finish($, 'a1')
+
+  await $.prompt.submit(typed('how is it going?'))
+
+  expect(await bandText($)).toMatch(/Ship it/)
+  expect(await paneText($)).toMatch(/Write the parser/)
+})
+
+test('handover: a message that is not the person typing leaves a closed flow up', async ($, on) => {
+  await session($, on)
+  await spawn($, 'Write the parser', 'work')
+  await finish($, 'a1')
+  await $.tool.call({ tool: PROGRESS, finished: true } as never)
+
+  await $.prompt.submit({ text: 'report from a worker', wait: false, origin: { kind: 'peer' } } as never)
+
+  expect(await bandText($)).toMatch(/Ship it/)
+  expect(await paneText($)).toMatch(/Write the parser/)
 })
