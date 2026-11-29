@@ -3,8 +3,12 @@ export type Phase = 'plan' | 'design' | 'delegate' | 'review' | 'close'
 export type PlannedTask = {
   title: string
   tier: string
+  /** The effort the plan chose for this task; the tier's default when absent. */
+  effort?: string
   after: number[]
 }
+
+export type ReviewOutcome = 'accepted' | 'returned'
 
 export type Flow = {
   title: string
@@ -31,13 +35,14 @@ export type AgentRun = {
   contextTokens: number
   contextMax: number
   tokens: number
-  costUsd: number
   steps: number
   round: number
   /** Self-reported by the worker through the `step` tool. */
   stepDone?: number
   stepTotal?: number
   stepNote?: string
+  /** The orchestrator's verdict on this run, reported through the `progress` tool. */
+  review?: ReviewOutcome
 }
 
 export type Panel = {

@@ -6,8 +6,8 @@
 |---|---|
 | [`hud`](hud) | one-line hud under the prompt: dir, branch, context, 5h/weekly usage limits with reset countdowns, running agents, model |
 | [`later`](later) | `/later <task>` stashes a task for the current repo; a side pane starts or drops them. hud's `󰃀` button toggles it |
-| [`savvy-flow`](savvy-flow) | `/savvy-flow <task>`: the session plans and reviews, tiered Opus workers implement |
-| [`savvy-progress`](savvy-progress) | progress bar for savvy-flow and an agents panel (`/agents-info`) |
+| [`savvy-flow`](savvy-flow) | `/savvy-flow <task>`: the session plans and reviews, tiered workers (Opus deep, work and lightwork; Haiku analyse) scout and implement |
+| [`savvy-progress`](savvy-progress) | progress bar for savvy-flow and an agents panel (`/agents-info`): review verdicts, per-tier tokens and time |
 
 ## Install
 

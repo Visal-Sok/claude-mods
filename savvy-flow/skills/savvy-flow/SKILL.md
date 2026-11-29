@@ -1,6 +1,6 @@
 ---
 name: savvy-flow
-description: Orchestrated delivery flow. The session model plans, owns design, delegates implementation to tiered worker subagents (savvy-work / savvy-analyse / savvy-lightwork) and adversarially reviews their output. Invoke with /savvy-flow <task>.
+description: Orchestrated delivery flow. The session model plans, owns design, delegates implementation to tiered worker subagents (savvy-deep / savvy-work / savvy-analyse / savvy-lightwork) and adversarially reviews their output. Invoke with /savvy-flow <task>.
 disable-model-invocation: true
 argument-hint: <task description>
 ---
@@ -14,13 +14,13 @@ Task from the user: $ARGUMENTS
 ## 0. Preconditions
 
 - The flow is designed for a strong orchestrator model at high effort. Do not try to detect or verify the session's model or effort — you cannot see the effort level. Whatever the session runs on is the user's deliberate choice; just orchestrate.
-- Worker agents must exist: `savvy-work`, `savvy-analyse`, `savvy-lightwork` (in `~/.claude/agents/`, or shipped with the savvy-flow plugin, in which case the Agent tool lists them as `savvy-flow:savvy-work` and so on). If the Agent tool does not list them, stop and tell the user.
+- Worker agents must exist: `savvy-deep`, `savvy-work`, `savvy-analyse`, `savvy-lightwork` (in `~/.claude/agents/`, or shipped with the savvy-flow plugin, in which case the Agent tool lists them as `savvy-flow:savvy-work` and so on). If the Agent tool does not list them, stop and tell the user.
 
 ## Progress bar
 
 If the tool `mcp__savvy-progress__progress` appears among your tools, including as a deferred tool, it is available: a deferred tool only needs loading first with ToolSearch (`select:mcp__savvy-progress__progress`). Keep it current; skip silently only if the tool is absent or ToolSearch does not find it. Call it:
-- after presenting the plan: `title` (a few words), `total` (number of worker tasks), `tasks` (`[{ title, tier, after }]` in plan order; `tier` without the `savvy-` prefix, `after` the numbers of the tasks it waits for), `phase: "delegate"` (or `"design"` while in section 2);
-- each time a task is accepted in review: `done` (accepted so far); switch `phase` to `"review"` while reviewing;
+- after presenting the plan: `title` (a few words), `total` (number of worker tasks), `tasks` (`[{ title, tier, effort, after }]` in plan order; `tier` without the `savvy-` prefix, `effort` the one you will pass to the Agent tool (leave it out for the agent's default), `after` the numbers of the tasks it waits for), `phase: "delegate"` (or `"design"` while in section 2);
+- after reviewing each returned task (section 5): `review: [{ task, outcome }]` with the task's number and `"accepted"` or `"returned"`, and `phase: "review"` while reviewing. Report every verdict, returns included: the panel marks the run and counts accepted tasks as `done` for you;
 - if re-planning changes the tasks: the new `tasks` and `total`;
 - once at close: `finished: true`.
 
@@ -28,7 +28,7 @@ When delegating, pass the task's `title` verbatim as the Agent tool's `descripti
 
 ## 1. Understand and plan (orchestrator only)
 
-1. Read whatever is needed to understand the request in context: relevant files, CLAUDE.md, recent git history. Use an Explore subagent (haiku/sonnet) only for wide searches.
+1. Read whatever is needed to understand the request in context: relevant files, CLAUDE.md, recent git history. Use an Explore subagent only to locate files. When understanding the area is itself the work (a large or unfamiliar codebase, a change whose landing spots or risks you cannot see, a request you cannot plan without mapping the code first), make scouting task 0 for `savvy-deep` and plan from its report.
    - If the working directory has no project (empty, or no source/manifests/CLAUDE.md), this is a **new project**: follow section 1a first, then continue here from step 3 using PLAN.md as the task list.
 2. Decide whether the task **touches design** (any visible UI, layout, visual hierarchy, copy that users see, interaction flow, colors/typography/spacing). If yes → go to section 2 before any implementation.
 3. Break the work into **tasks** with:
@@ -65,29 +65,32 @@ Design decisions are yours. Workers never invent UI, with one exception below.
 
 ## 3. Tiering
 
-Pick the agent by the kind of work, then the effort by how hard it is. **Model** sets the ceiling of judgment; **effort** sets how long the worker deliberates. More deliberation is not better here: at high effort workers tend to talk themselves out of sound approaches, so medium is the default and the ceiling for coding.
+Pick the agent by the kind of work, then the effort by how hard it is. **Model** sets the ceiling of judgment; **effort** sets how long the worker deliberates. More deliberation is not better here: at high effort workers tend to talk themselves out of sound approaches, so medium is the default and the ceiling for `savvy-work`. High effort is kept for `savvy-deep`, which earns it on mapping and planning, and on the rare coding task too hard for `savvy-work`.
 
 | Tier | Agent | Model | Effort | Use for |
 |------|-------|-------|--------|---------|
+| Deep | `savvy-deep` | Opus | high (default) or medium | Scouting large or unfamiliar code, mapping how a change lands, drafting a task breakdown for you to decide on; coding only for the hardest tasks (bugs that resist ordinary debugging, intricate logic) |
 | Work | `savvy-work` | Opus | medium (default) or low | Any coding above mechanical: features, bug fixes, refactors, unfamiliar code, root-cause debugging |
 | Analyse | `savvy-analyse` | Haiku | medium (default) or high | Breaking down datasets (CSV, Excel, JSON, logs, dumps): profiling, aggregates, anomalies, candidate patterns, all computed with code |
 | Lightwork | `savvy-lightwork` | Opus | low | Mechanical edits, renames, boilerplate, config, small isolated fixes, running builds/tests and reporting |
 
-Effort is set per task with the Agent tool's `effort` parameter; this skill is the explicit instruction to set it. Omit it to get the agent's default (medium for work and analyse, low for lightwork).
+Effort is set per task with the Agent tool's `effort` parameter; this skill is the explicit instruction to set it. Omit it to get the agent's default (high for deep, medium for work and analyse, low for lightwork).
+- `savvy-deep`: pass `effort: "medium"` for scouting a bounded area (one module, one question). Keep the default high for codebase-wide maps, plans, and the hard coding it takes on.
 - `savvy-work`: pass `effort: "low"` for small, clear changes that are still more than mechanical (one function, a known fix in one file). Otherwise leave the default medium. Never pass high, xhigh or max to `savvy-work`.
 - `savvy-analyse`: pass `effort: "high"` only when the analysis needs multi-step reasoning over the results (joining several sources, untangling a confounder); profiling and aggregates stay at medium.
 - `savvy-lightwork`: never raise it; a task that needs more is a `savvy-work` task.
 
 Heuristics:
 - Uncertain between lightwork and work → work. Uncertain between low and medium for work → medium.
-- A task that is mostly investigation with an unclear outcome is its own `savvy-work` task; split "investigate" and "implement" if the investigation result changes the plan.
+- Scouting or planning input goes to `savvy-deep`; tell it in the brief whether it may edit (it scouts read-only unless told). A coding task goes to `savvy-deep` only after `savvy-work` returned it twice, or when you can name why ordinary debugging will not reach it.
+- A task that is mostly investigation with an unclear outcome is its own task (`savvy-work` for a bug in known code, `savvy-deep` for mapping unfamiliar code); split "investigate" and "implement" if the investigation result changes the plan.
 - A question about data goes to `savvy-analyse` even inside a coding flow (e.g. "which inputs trigger the bug" over a log dump); the code change that follows goes to `savvy-work`.
 - If a worker returns a weak result, return it with a sharper brief before reaching for more effort: a clearer brief fixes more than deliberation does.
-- Never delegate final judgment (section 5) to any tier. Design is delegated only as section 2 allows: to `savvy-work`, on the user's explicit request. Conclusions drawn from data stay with you: `savvy-analyse` reports numbers and candidates, you decide what they mean.
+- Never delegate final judgment (section 5) to any tier. Design is delegated only as section 2 allows: to `savvy-work`, on the user's explicit request. Conclusions drawn from data stay with you: `savvy-analyse` reports numbers and candidates, you decide what they mean. Likewise `savvy-deep` proposes a plan; you adopt, cut or change it before presenting it to the user.
 
 ## 4. Delegate
 
-- Use the Agent tool with `subagent_type` = the tier agent name exactly as the Agent tool lists it (`savvy-work` or `savvy-flow:savvy-work`), with `effort` as section 3 says. Run independent tasks in parallel in one message; chain dependent ones.
+- Use the Agent tool with `subagent_type` = the tier agent name exactly as the Agent tool lists it (`savvy-work` or `savvy-flow:savvy-work`, and so on), with `effort` as section 3 says. Run independent tasks in parallel in one message; chain dependent ones.
 - Each brief must be self-contained: the worker has no access to this conversation. Include file paths, the decided design specs, constraints from CLAUDE.md that matter, and the exact verification expected.
 - Keep briefs tight. Do not paste the whole plan; paste this task.
 - Do not implement in parallel with workers. While they run, prepare the next briefs or the review checklist.
@@ -101,6 +104,7 @@ For each returned task:
 2. Check against the brief: scope creep, missing parts, silent assumptions, design deviations.
 3. Look for what a careful reviewer would catch: edge cases, error paths, broken invariants, regressions in neighbouring code, missing verification.
 4. Re-run the verification yourself when it is cheap (build, tests, a quick preview) or when the report is vague.
+   - For `savvy-deep` scouting reports: open the `path:line` references behind the claims the plan rests on, and treat anything marked inferred as unverified.
    - For `savvy-analyse` reports: re-run the scripts behind the key findings, check each number's sample size and filters, and look for a confound or data-quality issue that would change the conclusion. A finding without the query that produced it is not accepted.
 5. Outcome per task:
    - **Accept**;

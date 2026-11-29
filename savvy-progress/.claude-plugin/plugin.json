@@ -1,25 +1,13 @@
 {
   "name": "savvy-progress",
-  "version": "1.2.3",
-  "description": "Progress bar above the prompt for /savvy-flow, plus an agents panel (/agents-info): running, finished and planned subagents with model, task progress, context, cost and time. Fork of johnnyvizz/claude-kit.",
+  "version": "1.4.0",
+  "description": "Progress bar above the prompt for /savvy-flow, plus an agents panel (/agents-info): running, finished and planned subagents with model, effort, task progress, context, tokens, time and review verdicts. Fork of johnnyvizz/claude-kit.",
   "author": {
     "name": "johnnyvizz",
     "url": "https://github.com/johnnyvizz"
   },
   "types": "./types/index.d.ts",
   "userConfig": {
-    "language": {
-      "type": "string",
-      "title": "Panel language",
-      "description": "auto follows Claude Code's language setting, then the system locale; en, ru or he (Hebrew, drawn right to left)",
-      "default": "auto",
-      "options": [
-        "auto",
-        "en",
-        "ru",
-        "he"
-      ]
-    },
     "autoOpen": {
       "type": "string",
       "title": "Open the agents panel",
