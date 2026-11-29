@@ -5,17 +5,15 @@ An orchestrated delivery flow for Claude Code. Run `/savvy-flow <task>` (`/savvy
 ## What ships
 
 - **Skill** `savvy-flow`: the orchestrator's playbook.
-- **Agents** by tier, cheapest that gets the task right first time:
+- **Agents** by kind of work:
 
   | Agent | Model / effort | For |
   | --- | --- | --- |
-  | `savvy-fable` | Opus / high | the hardest logic and bugs; design features on request |
-  | `savvy-heavy` | Opus / medium | unfamiliar code, unclear root cause |
-  | `savvy-careful` | Opus / medium | delicate but well-understood changes |
-  | `savvy-medium` | Opus / medium | standard feature work |
-  | `savvy-light` | Opus / low | mechanical edits, builds, tests |
+  | `savvy-work` | Opus / medium (low per task) | coding above mechanical: features, fixes, refactors, debugging |
+  | `savvy-analyse` | Haiku / medium (high per task) | dataset breakdowns computed with code: profiling, aggregates, anomalies, patterns |
+  | `savvy-lightwork` | Opus / low | mechanical edits, config, builds, tests |
 
-  Every tier runs on Opus in this fork; change `model:` / `effort:` in `agents/savvy-*.md` to retune.
+  The orchestrator sets effort per task with the Agent tool's `effort` parameter; nothing runs at high effort except a hard `savvy-analyse` task. Change `model:` / `effort:` in `agents/savvy-*.md` to retune the defaults. `savvy-analyse` expects `duckdb` and `uv` on the PATH (it runs pandas, polars and openpyxl through `uv run --with`), and falls back to sqlite3 and the shell.
 
 ## With savvy-progress
 

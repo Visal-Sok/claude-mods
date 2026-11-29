@@ -23,7 +23,7 @@ const spawn = ($: Engine, description: string) =>
     tool_use_id: `tu-${++calls}`,
     prompt: 'do it',
     description,
-    subagentType: 'savvy-light',
+    subagentType: 'savvy-lightwork',
     provider: { plugin: 'engine', tier: 'core' },
     parentModel: 'claude-opus-5-5',
     background: true,
@@ -44,8 +44,8 @@ async function handedOut($: Engine): Promise<number> {
 
 test('background workers fill the faint layer while they run, and leave it when they end', async ($, on) => {
   const tasks = [
-    { title: 'Task A', tier: 'light' },
-    { title: 'Task B', tier: 'light' },
+    { title: 'Task A', tier: 'lightwork' },
+    { title: 'Task B', tier: 'lightwork' },
   ]
   await session($, on, { tasks })
   expect(await handedOut($)).toBe(0)

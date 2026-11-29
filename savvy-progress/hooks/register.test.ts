@@ -13,8 +13,8 @@ const plan = {
   title: 'Ship the thing',
   phase: 'delegate',
   tasks: [
-    { title: 'Write the parser', tier: 'careful' },
-    { title: 'Wire the CLI', tier: 'light', after: [1] },
+    { title: 'Write the parser', tier: 'work' },
+    { title: 'Wire the CLI', tier: 'lightwork', after: [1] },
   ],
 } as const
 
@@ -52,7 +52,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     const tasks = [
       { title: 'Odd one', tier: '__proto__' },
       { title: 'Odd two', tier: 'constructor' },
-      ...Array.from({ length: 500 }, (_, i) => ({ title: `Task ${i}`, tier: 'light' })),
+      ...Array.from({ length: 500 }, (_, i) => ({ title: `Task ${i}`, tier: 'lightwork' })),
     ]
     const reported = await $.tool.call({ tool: PROGRESS, title: 'Odd input', phase: 'delegate', tasks, total: 1e9 } as never)
     expect(reported).toMatchObject({ result: 'ok: Tasks 0/200' })
@@ -140,7 +140,7 @@ test('spawn: a plugin-mate that is not a savvy worker is left to itself', async 
   expect(opened).toEqual([])
   expect(prompts).toEqual(['p'])
 
-  await spawn('savvy-flow:savvy-careful')
+  await spawn('savvy-flow:savvy-work')
   expect(prompts[1]).toContain(STEP)
   expect(opened).toEqual(['savvy-agents'])
 })
